@@ -1,0 +1,17 @@
+using Microsoft.Extensions.DependencyInjection;
+
+public class EnrollmentWorker(IServiceScopeFactory scopeFactory)
+{
+    public void ProcessBatch()
+    {
+        using var scope = scopeFactory.CreateScope();
+
+        var svc = scope.ServiceProvider
+                       .GetRequiredService<IEnrollmentService>();
+
+        var enrollments = svc.GetAllAsync().Result;
+
+        Console.WriteLine(
+            $"Processed {enrollments.Count} enrollment(s)");
+    }
+}
