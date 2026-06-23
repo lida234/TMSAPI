@@ -57,4 +57,41 @@ public async Task<IActionResult> GetRegistrarReport()
         studentsWithoutEnrollments
     });
 }
+
+
+    // Exercise 3 - Pagination
+    [HttpGet("students")]
+    public async Task<IActionResult> GetStudents(
+        int page = 1,
+        CancellationToken cancellationToken = default)
+    {
+        const int pageSize = 1;
+
+        var students = await context.Students
+            .OrderBy(s => s.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return Ok(students);
+    }
+
+    // Exercise 3 - Top 5 courses by enrollment count
+    [HttpGet("top-courses")]
+    public async Task<IActionResult> GetTopCourses(
+        CancellationToken cancellationToken = default)
+    {
+        var topCourses = await context.Enrollments
+            .GroupBy(e => e.Course.Title)
+            .Select(g => new
+            {
+                CourseTitle = g.Key,
+                EnrollmentCount = g.Count()
+            })
+            .OrderByDescending(x => x.EnrollmentCount)
+            .Take(5)
+            .ToListAsync(cancellationToken);
+
+        return Ok(topCourses);
+    }
 }

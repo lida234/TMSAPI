@@ -3,6 +3,7 @@ using TmsApi.Entities;
 
 namespace TmsApi.Data;
 
+
 public class TmsDbContext : DbContext
 {
     public TmsDbContext(DbContextOptions<TmsDbContext> options)
@@ -19,4 +20,12 @@ public class TmsDbContext : DbContext
     public DbSet<Assessment> Assessments => Set<Assessment>();
 
     public DbSet<Certificate> Certificates => Set<Certificate>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.ApplyConfigurationsFromAssembly(
+            typeof(TmsDbContext).Assembly);
+
+            base.OnModelCreating(modelBuilder);
+        }
 }
