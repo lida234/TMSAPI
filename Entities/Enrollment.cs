@@ -17,6 +17,8 @@ public class Enrollment
     // Nullable because the course may still be in progress
     public decimal? Grade { get; set; }
 
+    public bool IsArchived { get; set; } = false;
+
     // Date and time of enrollment
     public DateTime EnrolledAt { get; set; } = DateTime.UtcNow;
 

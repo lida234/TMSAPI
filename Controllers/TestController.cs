@@ -1,65 +1,36 @@
 using Microsoft.AspNetCore.Mvc;
-using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using TmsApi.Data;
 
 namespace TmsApi.Controllers;
 
 [ApiController]
 [Route("api/test")]
-public class TestController(TmsDbContext context) : ControllerBase
+public class TestController : ControllerBase
 {
-    [HttpGet("deferred")]
-    public IActionResult TestDeferred()
+    private readonly TmsDbContext db;
+
+    public TestController(TmsDbContext db)
     {
-        Console.WriteLine("\n>>> STEP 1: Building the query object (no database contact)...");
-
-        var query = context.Students
-            .Where(s => s.GPA >= 3.0m);
-
-        Console.WriteLine(">>> STEP 2: Appending a sorting clause...");
-
-        var orderedQuery = query
-            .OrderBy(s => s.Name);
-
-        Console.WriteLine(">>> STEP 3: Materializing query into a C# List...");
-
-        var results = orderedQuery.ToList();
-
-        // Query executes here
-
-        Console.WriteLine(">>> STEP 4: Materialization finished. List populated.\n");
-
-        return Ok(results);
+        this.db = db;
     }
 
-    // Non-translatable helper method
-  private static bool IsHonorRoll(decimal gpa)
+    [HttpGet("nplusone")]
+    public async Task<IActionResult> TestNPlusOne(
+        CancellationToken cancellationToken)
     {
-    return gpa >= 3.5m;
-    }
+        var students = await db.Students
+            .AsNoTracking()
+            .Include(s => s.Enrollments)
+            .ToListAsync(cancellationToken);
 
- [HttpGet("translation-fail")]
-   public IActionResult TestTranslationFail()
-     { 
-        Console.WriteLine("\n>>> STEP 1: Running non-translatable query...");
+        foreach (var s in students)
+        {
 
-        try
-          {
-            var students = context.Students
-               .Where(s => IsHonorRoll(s.GPA)) // EF Core cannot translate this method to SQL
-                .ToList();
 
-             return Ok(students);
-         }
-        catch (Exception ex)
-          {
-            Console.WriteLine($">>> EXCEPTION CAUGHT: {ex.Message}\n");
+            Console.WriteLine($"{s.Name}: {s.Enrollments.Count} enrollments");
+        }
 
-             return BadRequest(new
-            {
-            Message = ex.Message
-            });
-         }
+        return Ok("Check console logs");
     }
 }
-
