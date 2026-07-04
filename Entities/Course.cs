@@ -15,7 +15,7 @@ public class Course
     public required string Title { get; set; }
 
     // Maximum number of students allowed
-    public int Capacity { get; set; }
+    public int MaxCapacity { get; set; }
 
     // Navigation property
     // One course can have many enrollments
