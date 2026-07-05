@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Tms.Api.Data;
-using Tms.Api.Entities;
-namespace Tms.Api.Services;
-public class CourseService(TmsDbContext context, ILogger<CourseService>logger):IcourseService
+using TmsApi.Data;
+using TmsApi.Entities;
+namespace TmsApi.Services;
+public class CourseService(TmsDbContext context, ILogger<CourseService>logger): ICourseService
 {
     public async Task<Course?> GetByIdAsync(int id, CancellationToken ct)
     {
@@ -11,7 +11,7 @@ public class CourseService(TmsDbContext context, ILogger<CourseService>logger):I
         .FirstOrDefaultAsync(c => c.Id == id, ct);
     }
 
-    public async Task<Course> CreateAsynce(Course course, CancellationToken ct)
+    public async Task<Course> CreateAsync(Course course, CancellationToken ct)
     {
         context.Courses.Add(course);
         await context.SaveChangesAsync(ct);

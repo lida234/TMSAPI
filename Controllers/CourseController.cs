@@ -8,7 +8,7 @@ namespace TmsApi.Controllers;
 public class CoursesController(ICourseService courseService) : ControllerBase
 {
     [HttpGet("{id:int}", Name = nameof(GetByIdAsync))]
-    public async Task<IActionResult> GetCourseById(int id, CancellationToken ct)
+    public async Task<IActionResult> GetByIdAsync(int id, CancellationToken ct)
     {
         var course = await courseService.GetByIdAsync(id, ct);
         if (course is null)
