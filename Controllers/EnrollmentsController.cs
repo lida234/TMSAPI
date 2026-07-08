@@ -1,59 +1,56 @@
 using Microsoft.AspNetCore.Mvc;
+using TmsApi.Services;
+using TmsApi.Models;
+using TmsApi.Dtos;
+
+namespace Tms.Api.Controllers;
 
 [ApiController]
-[Route("api/enrollments")]
-public class EnrollmentsController : ControllerBase
+[Route("api/courses/{courseId:int}/enrollments")]
+public class EnrollmentsController(
+    ICourseService courseService,
+    IEnrollmentService enrollmentService) : ControllerBase
 {
-    private readonly IEnrollmentService _enrollmentService;
-
-    public EnrollmentsController(IEnrollmentService enrollmentService)
+    [HttpGet("{id:int}", Name = nameof(GetEnrollment))]
+    public async Task<IActionResult> GetEnrollment(
+        int courseId,
+        int id,
+        CancellationToken ct)
     {
-        _enrollmentService = enrollmentService;
+        var enrollment = await enrollmentService.GetByIdAsync(courseId, id, ct);
+
+        return enrollment is not null
+            ? Ok(enrollment)
+            : NotFound();
+    }
+[HttpPost]
+public async Task<IActionResult> EnrollStudent(
+    int courseId,
+    EnrollStudentRequest request,
+    CancellationToken ct)
+{
+    var course = await courseService.GetByIdAsync(courseId, ct);
+
+    if (course == null)
+    {
+        return NotFound();
     }
 
-    // GET /api/enrollments
-    [HttpGet]
-    public async Task<IActionResult> GetAll()
+    if (course.EnrollmentCount >= course.MaxCapacity)
     {
-        var enrollments = await _enrollmentService.GetAllAsync();
-
-        return Ok(enrollments);
-    }
-
-    // GET /api/enrollments/{id}
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(string id)
-    {
-        var record = await _enrollmentService.GetByIdAsync(id);
-
-        if (record is null)
+        return Conflict(new ProblemDetails
         {
-            return NotFound();
-        }
-
-        return Ok(record);
+            Title = "Course is full",
+            Detail = $"Course '{course.Title}' has reached its maximum capacity of {course.MaxCapacity}.",
+            Status = StatusCodes.Status409Conflict
+        });
     }
 
-    // POST /api/enrollments
-    [HttpPost]
-    public async Task<IActionResult> Create(
-        [FromBody] CreateEnrollmentRequest request)
-    {
-        var record = await _enrollmentService.EnrollAsync(
-            request.StudentId,
-        request.CourseCode);
+    var enrollment = await enrollmentService.CreateAsync(courseId, request, ct);
 
     return CreatedAtAction(
-        nameof(GetById),
-        new { id = record.Id },
-        record);
-    }
-
-    // DELETE /api/enrollments/{id} returns 204 or 404
-    [HttpDelete("{id}")]
-    public async Task<IActionResult> Delete(string id)
-    {
-        var deleted = await _enrollmentService.DeleteAsync(id);
-         return deleted ? NoContent() : NotFound();
-    }
+        nameof(GetEnrollment),
+        new { courseId, id = enrollment.Id },
+        enrollment);
+}
 }

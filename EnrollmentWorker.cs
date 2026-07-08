@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TmsApi.Services;
 
 public class EnrollmentWorker(IServiceScopeFactory scopeFactory)
 {
@@ -9,9 +10,9 @@ public class EnrollmentWorker(IServiceScopeFactory scopeFactory)
         var svc = scope.ServiceProvider
                        .GetRequiredService<IEnrollmentService>();
 
-        var enrollments = svc.GetAllAsync().Result;
+       // var enrollments = svc.GetAllAsync().Result;
 
-        Console.WriteLine(
-            $"Processed {enrollments.Count} enrollment(s)");
+        // Console.WriteLine(
+            // $"Processed {enrollments.Count} enrollment(s)");
     }
 }

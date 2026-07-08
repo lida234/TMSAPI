@@ -4,8 +4,12 @@ using TmsApi.Data;
 using Scalar.AspNetCore;
 using TmsApi.Entities;
 using TmsApi.Services;
+using TmsApi.Persistence;
+
 
 var builder = WebApplication.CreateBuilder(args);
+
+
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -19,8 +23,9 @@ builder.Services
 
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<EnrollmentWorker>();
-builder.Services.AddSingleton<IEnrollmentService, EnrollmentService>();
+builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
+builder.Services.AddScoped<IStudentService, StudentService>();
 
 builder.Host.UseDefaultServiceProvider(options =>
 {
@@ -93,7 +98,16 @@ using (var scope = app.Services.CreateScope())
             new() { RegistrationNumber = "TMS-2026-0005", Name = "Evan Wright", GPA = 2.5m, IsActive = true }
         };
 
-        context.Students.AddRange(students);
+         context.Students.AddRange(students);
+
+            foreach (var student in students)
+                {
+                    context.Entry(student)
+                    .Property("LastUpdated")
+                    .CurrentValue = DateTime.UtcNow;
+                }
+
+            context.SaveChanges();
 
         var courses = new List<Course>
         {
@@ -118,5 +132,11 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+if (app.Environment.IsDevelopment())
+{
+using var scope = app.Services.CreateScope();
+var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
+await DataSeeder.SeedAsync(context);
+}
 
 app.Run();

@@ -20,6 +20,8 @@ public class Student
     // Indicates whether the student is active
     public bool IsActive { get; set; } = true;
 
+    public bool IsDeleted { get; set; } = false;
+
     // Navigation property
     // One student can have many enrollments
     public ICollection<Enrollment> Enrollments { get; set; }
