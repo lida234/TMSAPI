@@ -5,13 +5,17 @@ using Scalar.AspNetCore;
 using TmsApi.Entities;
 using TmsApi.Services;
 using TmsApi.Persistence;
+using TmsApi.Filters;
 
 
 var builder = WebApplication.CreateBuilder(args);
 
 
-
-builder.Services.AddControllers();
+builder.Services.AddScoped<AuditLogFilter>();
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add<AuditLogFilter>();
+});
 builder.Services.AddOpenApi();
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(
