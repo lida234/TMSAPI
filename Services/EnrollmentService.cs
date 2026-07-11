@@ -10,7 +10,16 @@ public class EnrollmentService(
     ILogger<EnrollmentService> logger)
     : IEnrollmentService
 {
-    
+    public Task<List<EnrollmentResponseDto>>GetByCourseAsync(int courseId, CancellationToken ct)
+    => context.Enrollments
+        .AsNoTracking()
+        .Where(e => e.CourseId == courseId)
+            .Select(e => new EnrollmentResponseDto(
+                e.Id,
+                e.CourseId,
+                e.StudentId,
+                e.EnrolledAt))
+            .ToListAsync(ct);
     public Task<EnrollmentResponseDto?> GetByIdAsync(
         int courseId,
         int id,
