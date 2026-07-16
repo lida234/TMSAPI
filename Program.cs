@@ -4,8 +4,10 @@ using TmsApi.Data;
 using Scalar.AspNetCore;
 using TmsApi.Entities;
 using TmsApi.Services;
+using TmsApi.Middleware;
 using TmsApi.Persistence;
 using TmsApi.Filters;
+using Asp.Versioning;
 
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +18,29 @@ builder.Services.AddControllers(options =>
 {
     options.Filters.Add<AuditLogFilter>();
 });
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi("v1", options =>
+{
+    options.ShouldInclude =description => description.GroupName == "v1";
+});
+
+builder.Services.AddOpenApi("v2", options =>
+{
+    options.ShouldInclude =description => description.GroupName == "v2";
+});
+
+builder.Services.AddApiVersioning(options=>
+{
+    options.DefaultApiVersion = new ApiVersion(1,0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+    options.ApiVersionReader = new UrlSegmentApiVersionReader();
+})
+.AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
+
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(
         builder.Configuration.GetConnectionString("TmsDatabase")));
@@ -49,7 +73,16 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.MapScalarApiReference();
+    app.MapScalarApiReference(options=>
+    {
+        options.WithTitle("TMS API Reference")
+                .WithTheme(ScalarTheme.DeepSpace)
+                .WithDefaultHttpClient(ScalarTarget.CSharp, ScalarClient.HttpClient);
+        options.AddDocument("v1", "API Version 1.0")
+                .AddDocument("v2", "API Version 2.0");
+    });
+    
+    
 }
 else
 {
@@ -57,6 +90,7 @@ else
 }
 
 app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseMiddleware<V1DeprecationMiddleware>();
 
 app.UseHttpsRedirection();
 
