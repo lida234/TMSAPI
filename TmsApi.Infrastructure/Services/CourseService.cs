@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TmsApi.Application.Dtos;
 using TmsApi.Data;
 using TmsApi.Domain.Entities;
+using TmsApi.Application.Courses.Commands;
 
 namespace TmsApi.Infrastructure.Services;
 
@@ -39,6 +40,8 @@ public class CourseService(
         );
     }
 
+    
+
 
     public async Task<CourseResponseDto> CreateAsync(
         CreateCourseRequest request,
@@ -66,6 +69,20 @@ public class CourseService(
     public Task<bool> CodeExistsAsync(string code, CancellationToken ct) =>
         context.Courses.AsNoTracking().AnyAsync(c => c.Code == code, ct);
 
+
+    public async Task<List<CourseResponseDto>> GetAllAsync(
+    CancellationToken ct)
+    {
+        return await context.Courses
+            .AsNoTracking()
+            .Select(c => new CourseResponseDto(
+                c.Id,
+                c.Code,
+                c.Title,
+                c.MaxCapacity,
+                c.Enrollments.Count))
+            .ToListAsync(ct);
+    }
     
     public async Task<PagedResponse<CourseResponseDto>> GetCoursesAsync(
     PagedRequest request,
@@ -122,4 +139,48 @@ public class CourseService(
             PageSize = request.PageSize
         };
     }
+
+    public async Task<bool> UpdateAsync(
+    UpdateCourseCommand command,
+    CancellationToken ct)
+{
+    var course = await context.Courses
+        .FirstOrDefaultAsync(
+            c => c.Id == command.Id,
+            ct);
+
+    if (course is null)
+    {
+        return false;
+    }
+
+    course.Code = command.Code;
+    course.Title = command.Title;
+    course.MaxCapacity = command.MaxCapacity;
+
+    await context.SaveChangesAsync(ct);
+
+    return true;
+}
+
+public async Task<bool> DeleteAsync(
+    int id,
+    CancellationToken ct)
+{
+    var course = await context.Courses
+        .FirstOrDefaultAsync(
+            c => c.Id == id,
+            ct);
+
+    if (course is null)
+    {
+        return false;
+    }
+
+    context.Courses.Remove(course);
+
+    await context.SaveChangesAsync(ct);
+
+    return true;
+}
 }

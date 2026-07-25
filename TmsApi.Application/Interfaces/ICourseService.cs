@@ -1,5 +1,7 @@
 using TmsApi.Application.Dtos;
 using TmsApi.Domain.Entities;
+using TmsApi.Application.Courses.Commands;
+
 namespace TmsApi.Application.Interfaces;
 public interface ICourseService{
     Task<CourseResponseDto?> GetByIdAsync(int id, CancellationToken ct);
@@ -13,6 +15,11 @@ public interface ICourseService{
 
     Task<PagedResponse<CourseResponseDto>> GetCoursesAsync(PagedRequest request, CancellationToken ct);
 
+    Task<List<CourseResponseDto>> GetAllAsync(CancellationToken ct);
+
+    Task<bool> UpdateAsync(UpdateCourseCommand command, CancellationToken ct);
+
+    Task<bool> DeleteAsync(int id,CancellationToken ct);
 
 
 }

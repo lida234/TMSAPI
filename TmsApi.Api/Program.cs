@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
+using TmsApi.Infrastructure.Persistence;
 using TmsApi.Data;
 using Scalar.AspNetCore;
 using TmsApi.Domain.Entities;
@@ -8,7 +10,6 @@ using TmsApi.Application.Interfaces;
 using TmsApi.Api.Options;
 using TmsApi.Api.Middleware;
 using TmsApi.Infrastructure.SeedData;
-using TmsApi.Infrastructure.Persistence;
 using TmsApi.Application.Enrollments.Commands;
 using TmsApi.Application.Behaviors;
 using TmsApi.Api.ExceptionHandlers;
@@ -17,7 +18,17 @@ using Asp.Versioning;
 using FluentValidation;
 using MediatR;
 
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddHybridCache(options =>
+{
+    options.DefaultEntryOptions = new HybridCacheEntryOptions
+    {
+        Expiration = TimeSpan.FromMinutes(10),
+        LocalCacheExpiration = TimeSpan.FromMinutes(2)
+    };
+});
 
 builder.Services.AddMediatR(cfg=>cfg.RegisterServicesFromAssembly(typeof(EnrollStudentHandler).Assembly));
 builder.Services.AddValidatorsFromAssembly(typeof(EnrollStudentValidator).Assembly);
@@ -55,7 +66,10 @@ builder.Services.AddApiVersioning(options=>
 
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(
-        builder.Configuration.GetConnectionString("TmsDatabase")));
+        builder.Configuration.GetConnectionString("TmsDatabase"))
+        .LogTo(Console.WriteLine, LogLevel.Information)
+    .EnableSensitiveDataLogging());
+        ;
 builder.Services
     .AddAuthentication("Training")
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>(
@@ -66,6 +80,7 @@ builder.Services.AddSingleton<EnrollmentWorker>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<IStudentService, StudentService>();
+builder.Services.AddScoped<ICachedCourseService, CachedCourseService>();
 
 builder.Host.UseDefaultServiceProvider(options =>
 {
