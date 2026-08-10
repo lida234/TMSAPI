@@ -1,8 +1,13 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.AspNetCore.Mvc;
 using TmsApi.Infrastructure.Persistence;
 using TmsApi.Data;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using TmsApi.Api.RateLimiting;
+
 using Scalar.AspNetCore;
 using TmsApi.Domain.Entities;
 using TmsApi.Infrastructure.Services;
@@ -75,12 +80,135 @@ builder.Services
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>(
         "Training", null);
 
+
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter =
+        PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+        {
+            var (partitionKey, tier) =
+                ApiKeyResolver.Resolve(httpContext);
+
+            return tier switch
+            {
+                ApiKeyTier.Paid =>
+                    RateLimitPartition.GetTokenBucketLimiter(
+                        partitionKey: $"paid:{partitionKey}",
+                        factory: _ =>
+                            new TokenBucketRateLimiterOptions
+                            {
+                                TokenLimit = 200,
+                                TokensPerPeriod = 100,
+                                ReplenishmentPeriod =
+                                    TimeSpan.FromSeconds(10),
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            }),
+
+                ApiKeyTier.Free =>
+                    RateLimitPartition.GetTokenBucketLimiter(
+                        partitionKey: $"free:{partitionKey}",
+                        factory: _ =>
+                            new TokenBucketRateLimiterOptions
+                            {
+                                TokenLimit = 30,
+                                TokensPerPeriod = 10,
+                                ReplenishmentPeriod =
+                                    TimeSpan.FromSeconds(10),
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            }),
+
+                _ =>
+                    RateLimitPartition.GetTokenBucketLimiter(
+                        partitionKey: $"anon:{partitionKey}",
+                        factory: _ =>
+                            new TokenBucketRateLimiterOptions
+                            {
+                                TokenLimit = 10,
+                                TokensPerPeriod = 5,
+                                ReplenishmentPeriod =
+                                    TimeSpan.FromSeconds(10),
+                                QueueLimit = 0,
+                                AutoReplenishment = true
+                            })
+            };
+        });
+
+    options.RejectionStatusCode =
+        StatusCodes.Status429TooManyRequests;
+
+    options.OnRejected = async (context, ct) =>
+    {
+        var retryAfter = "10";
+
+        if (context.Lease.TryGetMetadata(
+                MetadataName.RetryAfter,
+                out var retryAfterValue))
+        {
+            retryAfter =
+                ((int)retryAfterValue.TotalSeconds).ToString();
+        }
+
+        context.HttpContext.Response.Headers.RetryAfter =
+            retryAfter;
+
+        context.HttpContext.Response.ContentType =
+            "application/problem+json";
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new ProblemDetails
+            {
+                Title = "Rate limit exceeded",
+                Detail =
+                    $"Too many requests. Retry after {retryAfter} seconds.",
+                Status = StatusCodes.Status429TooManyRequests,
+                Type =
+                    "https://tms.local/errors/rate_limit_exceeded"
+            },
+            ct);
+    };
+    options.AddTokenBucketLimiter(
+    "search",
+    options =>
+    {
+        options.TokenLimit = 10;
+        options.TokensPerPeriod = 5;
+        options.ReplenishmentPeriod = TimeSpan.FromSeconds(10);
+        options.QueueLimit = 2;
+    });
+});
+
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddConcurrencyLimiter(
+        "transcripts",
+        opt =>
+        {
+            opt.PermitLimit = 5;
+            opt.QueueLimit = 20;
+            opt.QueueProcessingOrder =QueueProcessingOrder.OldestFirst;
+        });
+
+    // Your other rate-limiting configuration...
+});
+
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<EnrollmentWorker>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
 builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<IStudentService, StudentService>();
 builder.Services.AddScoped<ICachedCourseService, CachedCourseService>();
+
+builder.Services.AddCors(options =>
+{
+options.AddPolicy("AllowAngular", policy =>
+policy.WithOrigins("http://localhost:4200")
+.AllowAnyHeader()
+.AllowAnyMethod());
+});
 
 builder.Host.UseDefaultServiceProvider(options =>
 {
@@ -123,80 +251,20 @@ app.UseMiddleware<V1DeprecationMiddleware>();
 app.UseHttpsRedirection();
 
 app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
+app.UseCors("AllowAngular");
 
 app.UseAuthorization();
 app.UseStatusCodePages();
 app.MapControllers();
 
-app.MapGet("/api/assessments/results", () => Results.Ok(new
-
-{
-    courseCode = "Cs-101",
-    studentId = "S-001",
-    letterGrade = "A"
-}))
-.RequireAuthorization();
-
-app.MapGet("/api/error", () =>
-{
-throw new TmsDatabaseException("Simulated database failure for ProblemDetails testing");
-});
 
 
-using (var scope = app.Services.CreateScope())
-{
-    var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
 
-    // Apply any pending migrations
-    context.Database.Migrate();
 
-    // Seed only if database is empty
-    if (!context.Students.Any())
-    {
-        var students = new List<Student>
-        {
-            new() { RegistrationNumber = "TMS-2026-0001", Name = "Alice Smith", GPA = 3.8m, IsActive = true },
-            new() { RegistrationNumber = "TMS-2026-0002", Name = "Bob Jones", GPA = 2.9m, IsActive = true },
-            new() { RegistrationNumber = "TMS-2026-0003", Name = "Charlie Brown", GPA = 3.4m, IsActive = false },
-            new() { RegistrationNumber = "TMS-2026-0004", Name = "Diana Prince", GPA = 3.9m, IsActive = true },
-            new() { RegistrationNumber = "TMS-2026-0005", Name = "Evan Wright", GPA = 2.5m, IsActive = true }
-        };
 
-         context.Students.AddRange(students);
-
-            foreach (var student in students)
-                {
-                    context.Entry(student)
-                    .Property("LastUpdated")
-                    .CurrentValue = DateTime.UtcNow;
-                }
-
-            context.SaveChanges();
-
-        var courses = new List<Course>
-        {
-            new() { Code = "CS-101", Title = "Introduction to Computer Science", MaxCapacity = 30 },
-            new() { Code = "CS-201", Title = "Data Structures and Algorithms", MaxCapacity = 25 },
-            new() { Code = "MAT-101", Title = "Calculus I", MaxCapacity = 40 }
-        };
-
-        context.Courses.AddRange(courses);
-        context.SaveChanges();
-
-        var enrollments = new List<Enrollment>
-        {
-            new() { StudentId = students[0].Id, CourseId = courses[0].Id, Grade = 4.0m },
-            new() { StudentId = students[0].Id, CourseId = courses[1].Id, Grade = 3.6m },
-            new() { StudentId = students[1].Id, CourseId = courses[0].Id, Grade = 2.8m },
-            new() { StudentId = students[3].Id, CourseId = courses[1].Id, Grade = 3.9m }
-        };
-
-        context.Enrollments.AddRange(enrollments);
-        context.SaveChanges();
-    }
-}
 
 if (app.Environment.IsDevelopment())
 {

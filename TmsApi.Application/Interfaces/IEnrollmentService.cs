@@ -15,6 +15,8 @@ public interface IEnrollmentService
     Task AddAsync(Enrollment enrollment,CancellationToken ct);
 
 
+    Task<List<EnrollmentResponseDto>> GetAllAsync(CancellationToken ct);
+
     Task<List<Enrollment>> GetByStudentIdAsync(int studentId,CancellationToken ct);
     //Task<EnrollStudentRequest> EnrollAsync(int studentId, int courseId);
 

@@ -76,4 +76,16 @@ public class EnrollmentsController(
 
         return Ok(schedule);
     }
+
+
+    [HttpGet]
+public async Task<IActionResult> GetEnrollments(
+    CancellationToken ct)
+{
+    var enrollments = await mediator.Send(
+        new GetEnrollmentsQuery(),
+        ct);
+
+    return Ok(enrollments);
+}
 }

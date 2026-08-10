@@ -19,8 +19,12 @@ public class EnrollmentService(
             .Select(e => new EnrollmentResponseDto(
                 e.Id,
                 e.CourseId,
+                e.Course.Title,
                 e.StudentId,
-                e.EnrolledAt))
+                e.Student.Name,
+    
+                e.EnrolledAt
+))
             .ToListAsync(ct);
     public Task<EnrollmentResponseDto?> GetByIdAsync(
         int courseId,
@@ -32,8 +36,12 @@ public class EnrollmentService(
             .Select(e => new EnrollmentResponseDto(
                 e.Id,
                 e.CourseId,
+                e.Course.Title,
                 e.StudentId,
-                e.EnrolledAt))
+                e.Student.Name,
+    
+                e.EnrolledAt
+))
             .FirstOrDefaultAsync(ct);
 
     public async Task<EnrollmentResponseDto> CreateAsync(
@@ -86,6 +94,24 @@ public class EnrollmentService(
 
         await context.SaveChangesAsync(ct);
     }
+
+
+    public async Task<List<EnrollmentResponseDto>> GetAllAsync(
+    CancellationToken ct)
+{
+    return await context.Enrollments
+        .AsNoTracking()
+        .Select(e => new EnrollmentResponseDto(
+            e.Id,
+            e.CourseId,
+            e.Course.Title,
+            e.StudentId,
+            e.Student.Name,
+    
+            e.EnrolledAt
+))
+        .ToListAsync(ct);
+}
 
 
     public async Task<List<Enrollment>> GetByStudentIdAsync(

@@ -21,5 +21,7 @@ public interface ICourseService{
 
     Task<bool> DeleteAsync(int id,CancellationToken ct);
 
+    Task<IReadOnlyList<CourseResponseDto>> SearchAsync(string? term, CancellationToken ct);
+
 
 }
