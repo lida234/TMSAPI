@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TmsApi.Data;
 using TmsApi.Domain.Entities;
 using TmsApi.Application.Dtos;
+using TmsApi.Domain.Enums;
 
 namespace TmsApi.Infrastructure.Services;
 
@@ -12,7 +13,7 @@ public class EnrollmentService(
     ILogger<EnrollmentService> logger)
     : IEnrollmentService
 {
-    public Task<List<EnrollmentResponseDto>>GetByCourseAsync(int courseId, CancellationToken ct)
+    public Task<List<EnrollmentResponseDto>> GetByCourseAsync(int courseId, CancellationToken ct)
     => context.Enrollments
         .AsNoTracking()
         .Where(e => e.CourseId == courseId)
@@ -22,7 +23,8 @@ public class EnrollmentService(
                 e.Course.Title,
                 e.StudentId,
                 e.Student.Name,
-    
+                e.Status,
+
                 e.EnrolledAt
 ))
             .ToListAsync(ct);
@@ -39,7 +41,8 @@ public class EnrollmentService(
                 e.Course.Title,
                 e.StudentId,
                 e.Student.Name,
-    
+                e.Status,
+
                 e.EnrolledAt
 ))
             .FirstOrDefaultAsync(ct);
@@ -98,20 +101,21 @@ public class EnrollmentService(
 
     public async Task<List<EnrollmentResponseDto>> GetAllAsync(
     CancellationToken ct)
-{
-    return await context.Enrollments
-        .AsNoTracking()
-        .Select(e => new EnrollmentResponseDto(
-            e.Id,
-            e.CourseId,
-            e.Course.Title,
-            e.StudentId,
-            e.Student.Name,
-    
-            e.EnrolledAt
-))
-        .ToListAsync(ct);
-}
+    {
+        return await context.Enrollments
+            .AsNoTracking()
+            .Select(e => new EnrollmentResponseDto(
+                e.Id,
+                e.CourseId,
+                e.Course.Title,
+                e.StudentId,
+                e.Student.Name,
+                e.Status,
+
+                e.EnrolledAt
+    ))
+            .ToListAsync(ct);
+    }
 
 
     public async Task<List<Enrollment>> GetByStudentIdAsync(
@@ -124,5 +128,24 @@ public class EnrollmentService(
             .ToListAsync(ct);
     }
 
+    public async Task<bool> ApproveAsync(
+    int id,
+    CancellationToken ct)
+{
+    var enrollment = await context.Enrollments
+        .FirstOrDefaultAsync(e => e.Id == id, ct);
+
+    if (enrollment is null)
+    {
+        return false;
+    }
+
+    enrollment.Status = EnrollmentStatus.Approved;
+
+    await context.SaveChangesAsync(ct);
+
+    return true;
 }
- public class TmsDatabaseException(string message) : Exception(message);
+
+}
+public class TmsDatabaseException(string message) : Exception(message);

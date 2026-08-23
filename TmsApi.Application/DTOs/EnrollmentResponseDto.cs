@@ -1,3 +1,4 @@
+using TmsApi.Domain.Entities;
 namespace TmsApi.Application.Dtos;
 
 public record EnrollmentResponseDto(
@@ -6,6 +7,7 @@ public record EnrollmentResponseDto(
     string CourseName,
     int StudentId,
     string StudentName,
+    string Status,
     
     DateTime EnrolledAt
 );

@@ -3,6 +3,10 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using TmsApi.Application.Enrollments.Commands;
 using TmsApi.Application.Enrollments.Queries;
+using TmsApi.Application.Hubs;
+using TmsApi.Application.Interfaces;
+using Microsoft.AspNetCore.SignalR;
+using TmsApi.Api.Hubs;
 
 namespace TmsApi.Api.Controllers;
 
@@ -10,7 +14,7 @@ namespace TmsApi.Api.Controllers;
 [Route("api/v{version:apiVersion}/enrollments")]
 [ApiVersion("2.0")]
 public class EnrollmentsController(
-    IMediator mediator)
+    IMediator mediator, IHubContext<TmsHub, ITmsHubClient> hubContext, IEnrollmentService enrollmentService)
     : ControllerBase
 {
     [HttpPost]
@@ -87,5 +91,30 @@ public async Task<IActionResult> GetEnrollments(
         ct);
 
     return Ok(enrollments);
+}
+
+[HttpPost("{id:int}/approve")]
+public async Task<IActionResult> Approve(
+    int id,
+    CancellationToken ct)
+{
+    var approved = await enrollmentService.ApproveAsync(id, ct);
+
+    if (!approved)
+    {
+        return NotFound(new ProblemDetails
+        {
+            Title = "Enrollment not found",
+            Detail = $"Enrollment with id '{id}' was not found.",
+            Status = StatusCodes.Status404NotFound
+        });
+    }
+
+    await hubContext.Clients.All
+        .ReceiveEnrollmentStatusUpdated(
+            id.ToString(),
+            "Approved");
+
+    return NoContent();
 }
 }

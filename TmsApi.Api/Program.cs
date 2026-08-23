@@ -5,8 +5,20 @@ using Microsoft.AspNetCore.Mvc;
 using TmsApi.Infrastructure.Persistence;
 using TmsApi.Data;
 using System.Threading.RateLimiting;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.RateLimiting;
 using TmsApi.Api.RateLimiting;
+using TmsApi.Api.Hubs;
+using Microsoft.AspNetCore.Antiforgery;
+
+using TmsApi.Application.Transcripts;
+using TmsApi.Infrastructure.Transcripts;
+
+
+using TmsApi.Infrastructure.Workers;
+using TmsApi.Infrastructure.Notifications;
+using TmsApi.Api.Notifications;
+using TmsApi.Application.Notifications;
 
 using Scalar.AspNetCore;
 using TmsApi.Domain.Entities;
@@ -35,30 +47,40 @@ builder.Services.AddHybridCache(options =>
     };
 });
 
-builder.Services.AddMediatR(cfg=>cfg.RegisterServicesFromAssembly(typeof(EnrollStudentHandler).Assembly));
+
+
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = "X-XSRF-TOKEN";
+});
+
+
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(EnrollStudentHandler).Assembly));
 builder.Services.AddValidatorsFromAssembly(typeof(EnrollStudentValidator).Assembly);
 builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
 builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddScoped<AuditLogFilter>();
+builder.Services.AddSingleton<ITranscriptStatusStore, InMemoryTranscriptStatusStore>();
+builder.Services.AddSingleton<ITranscriptNotificationService, TranscriptNotificationService>();
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<AuditLogFilter>();
 });
 builder.Services.AddOpenApi("v1", options =>
 {
-    options.ShouldInclude =description => description.GroupName == "v1";
+    options.ShouldInclude = description => description.GroupName == "v1";
 });
 
 builder.Services.AddOpenApi("v2", options =>
 {
-    options.ShouldInclude =description => description.GroupName == "v2";
+    options.ShouldInclude = description => description.GroupName == "v2";
 });
 
-builder.Services.AddApiVersioning(options=>
+builder.Services.AddApiVersioning(options =>
 {
-    options.DefaultApiVersion = new ApiVersion(1,0);
+    options.DefaultApiVersion = new ApiVersion(1, 0);
     options.AssumeDefaultVersionWhenUnspecified = true;
     options.ReportApiVersions = true;
     options.ApiVersionReader = new UrlSegmentApiVersionReader();
@@ -74,7 +96,7 @@ builder.Services.AddDbContext<TmsDbContext>(options =>
         builder.Configuration.GetConnectionString("TmsDatabase"))
         .LogTo(Console.WriteLine, LogLevel.Information)
     .EnableSensitiveDataLogging());
-        ;
+;
 builder.Services
     .AddAuthentication("Training")
     .AddScheme<AuthenticationSchemeOptions, TrainingAuthHandler>(
@@ -189,12 +211,14 @@ builder.Services.AddRateLimiter(options =>
         {
             opt.PermitLimit = 5;
             opt.QueueLimit = 20;
-            opt.QueueProcessingOrder =QueueProcessingOrder.OldestFirst;
+            opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         });
 
     // Your other rate-limiting configuration...
 });
 
+builder.Services.AddProblemDetails();
+builder.Services.AddSignalR();
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton<EnrollmentWorker>();
 builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
@@ -202,18 +226,28 @@ builder.Services.AddScoped<ICourseService, CourseService>();
 builder.Services.AddScoped<IStudentService, StudentService>();
 builder.Services.AddScoped<ICachedCourseService, CachedCourseService>();
 
+builder.Services.AddHostedService<TranscriptWorker>();
+
+builder.Services.AddSingleton<ITranscriptStatusStore, InMemoryTranscriptStatusStore>();
+builder.Services.AddSingleton(Channel.CreateBounded<TranscriptRequest>(
+new BoundedChannelOptions(100)
+{
+    FullMode = BoundedChannelFullMode.Wait
+}));
+
 builder.Services.AddCors(options =>
 {
-options.AddPolicy("AllowAngular", policy =>
-policy.WithOrigins("http://localhost:4200")
-.AllowAnyHeader()
-.AllowAnyMethod());
+    options.AddPolicy("AllowAngular", policy =>
+    policy.WithOrigins("http://localhost:4200")
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials());
 });
 
 builder.Host.UseDefaultServiceProvider(options =>
 {
-options.ValidateScopes = true;
-options.ValidateOnBuild = true;
+    options.ValidateScopes = true;
+    options.ValidateOnBuild = true;
 });
 
 builder.Services.AddOptions<PaymentOptions>()
@@ -223,13 +257,37 @@ builder.Services.AddOptions<PaymentOptions>()
 builder.Services.AddProblemDetails();
 
 
+// Load allowed origins from appsettings.Development.json
+var allowedOrigins =
+    builder.Configuration
+        .GetSection("AllowedOrigins")
+        .Get<string[]>()
+    ?? new[] { "http://localhost:4200" };
+
+// Register the CORS policy in the Dependency Injection container
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("TmsClient", policy =>
+    {
+        policy
+            .WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials() // Required for HttpOnly authentication cookies
+            .SetPreflightMaxAge(TimeSpan.FromMinutes(10));
+    });
+});
+
 var app = builder.Build();
+
+
+app.UseStatusCodePages(); // Converts 4xx/5xx responses into standard ProblemDetails payloads
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-    app.MapScalarApiReference(options=>
+    app.MapScalarApiReference(options =>
     {
         options.WithTitle("TMS API Reference")
                 .WithTheme(ScalarTheme.DeepSpace)
@@ -237,12 +295,8 @@ if (app.Environment.IsDevelopment())
         options.AddDocument("v1", "API Version 1.0")
                 .AddDocument("v2", "API Version 2.0");
     });
-    
-    
-}
-else
-{
-    app.UseExceptionHandler("/error");
+
+
 }
 
 app.UseMiddleware<RequestLoggingMiddleware>();
@@ -257,20 +311,34 @@ app.UseAuthentication();
 app.UseCors("AllowAngular");
 
 app.UseAuthorization();
+
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true ||
+        context.Request.Cookies.ContainsKey("tms_auth"))
+    {
+        var antiforgery = context.RequestServices
+            .GetRequiredService<IAntiforgery>();
+
+        var tokens = antiforgery.GetAndStoreTokens(context);
+
+        context.Response.Cookies.Append(
+            "XSRF-TOKEN",
+            tokens.RequestToken!,
+            new CookieOptions
+            {
+                HttpOnly = false,
+                Secure = !builder.Environment.IsDevelopment(),
+                SameSite = SameSiteMode.Strict
+            });
+    }
+
+    await next(context);
+});
+
+app.UseCors("TmsClient");
 app.UseStatusCodePages();
 app.MapControllers();
-
-
-
-
-
-
-
-if (app.Environment.IsDevelopment())
-{
-using var scope = app.Services.CreateScope();
-var context = scope.ServiceProvider.GetRequiredService<TmsDbContext>();
-await DataSeeder.SeedAsync(context);
-}
+app.MapHub<TmsHub>("/hubs/tms").RequireCors("TmsClient");
 
 app.Run();

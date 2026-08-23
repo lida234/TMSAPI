@@ -1,6 +1,17 @@
 using System;
+using TmsApi.Domain.Enums;
 
 namespace TmsApi.Domain.Entities;
+
+
+
+
+// public enum EnrollmentStatus 
+// {
+//     Pending,
+//     Approved,
+//     Rejected
+// }
 
 public class Enrollment
 {
@@ -27,4 +38,6 @@ public class Enrollment
 
     // Navigation property to Course
     public Course Course { get; set; } = null!;
+
+    public string Status { get; set; } = EnrollmentStatus.Pending;
 }

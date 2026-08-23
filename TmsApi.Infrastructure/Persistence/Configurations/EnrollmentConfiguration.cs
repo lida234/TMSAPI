@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TmsApi.Domain.Entities;
+using TmsApi.Domain.Enums;
 
 namespace TmsApi.Infrastructure.Persistence.Configurations;
 
@@ -20,5 +21,10 @@ public class EnrollmentConfiguration
             .WithMany(c => c.Enrollments)
             .HasForeignKey(e => e.CourseId)
             .OnDelete(DeleteBehavior.Restrict);
+
+
+        builder.Property(e => e.Status)
+            .HasConversion<string>()
+            .HasDefaultValue(EnrollmentStatus.Pending);
     }
 }
