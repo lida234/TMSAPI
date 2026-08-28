@@ -23,6 +23,8 @@ public class TmsDbContext : IdentityDbContext<TmsUser>
 
     public DbSet<Certificate> Certificates => Set<Certificate>();
 
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(
@@ -30,4 +32,5 @@ public class TmsDbContext : IdentityDbContext<TmsUser>
 
             base.OnModelCreating(modelBuilder);
         }
+   
 }
