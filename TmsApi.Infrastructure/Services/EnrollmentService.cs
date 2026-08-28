@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TmsApi.Application.Interfaces;
 using Microsoft.Extensions.Logging;
-using TmsApi.Data;
+using TmsApi.Infrastructure.Persistence;
 using TmsApi.Domain.Entities;
 using TmsApi.Application.Dtos;
 using TmsApi.Domain.Enums;

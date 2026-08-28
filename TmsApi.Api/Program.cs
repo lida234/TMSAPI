@@ -3,13 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.AspNetCore.Mvc;
 using TmsApi.Infrastructure.Persistence;
-using TmsApi.Data;
 using System.Threading.RateLimiting;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.RateLimiting;
 using TmsApi.Api.RateLimiting;
 using TmsApi.Api.Hubs;
 using Microsoft.AspNetCore.Antiforgery;
+
+using Microsoft.AspNetCore.Identity;
+using TmsApi.Infrastructure.Identity;
+
 
 using TmsApi.Application.Transcripts;
 using TmsApi.Infrastructure.Transcripts;
@@ -90,6 +93,24 @@ builder.Services.AddApiVersioning(options =>
     options.GroupNameFormat = "'v'VVV";
     options.SubstituteApiVersionInUrl = true;
 });
+
+builder.Services
+    .AddIdentityCore<TmsUser>(options =>
+    {
+        // Enterprise Password Policy
+        options.Password.RequiredLength = 12;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireDigit = true;
+        options.Password.RequireNonAlphanumeric = true;
+
+        // Brute-Force Lockout Protection
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan =
+            TimeSpan.FromMinutes(15);
+        options.Lockout.AllowedForNewUsers = true;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<TmsDbContext>();
 
 builder.Services.AddDbContext<TmsDbContext>(options =>
     options.UseNpgsql(
@@ -217,6 +238,8 @@ builder.Services.AddRateLimiter(options =>
     // Your other rate-limiting configuration...
 });
 
+
+builder.Services.AddSingleton<CryptoDemoService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddSignalR();
 builder.Services.AddAuthorization();
@@ -340,5 +363,32 @@ app.UseCors("TmsClient");
 app.UseStatusCodePages();
 app.MapControllers();
 app.MapHub<TmsHub>("/hubs/tms").RequireCors("TmsClient");
+app.MapGet("/test/crypto", (CryptoDemoService service) =>
+{
+    string hash1 = service.HashUserPassword("Password123!");
+    string hash2 = service.HashUserPassword("Password123!");
+
+    bool match1 = service.VerifyUserPassword(
+        "Password123!",
+        hash1);
+
+    bool match2 = service.VerifyUserPassword(
+        "Password123!",
+        hash2);
+
+    Console.WriteLine($"Hash 1: {hash1}");
+    Console.WriteLine($"Hash 2: {hash2}");
+    Console.WriteLine($"Match 1: {match1}");
+    Console.WriteLine($"Match 2: {match2}");
+
+    return Results.Ok(new
+    {
+        hash1,
+        hash2,
+        hashesAreDifferent = hash1 != hash2,
+        match1,
+        match2
+    });
+});
 
 app.Run();

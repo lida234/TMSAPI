@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TmsApi.Domain.Entities;
-using TmsApi.Data;
+using TmsApi.Infrastructure.Persistence;
 
 namespace TmsApi.Infrastructure.SeedData;
 

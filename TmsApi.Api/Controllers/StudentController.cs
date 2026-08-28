@@ -3,12 +3,14 @@ using TmsApi.Domain.Entities;
 using TmsApi.Application.Dtos;
 using TmsApi.Infrastructure.Services;
 using TmsApi.Application.Interfaces;
+using Asp.Versioning;
 
 
 namespace TmsApi.Api.Controllers;
 
 [ApiController]
-[Route("api/students")]
+[Route("api/v{version:apiVersion}/students")]
+[ApiVersion("2.0")]
 public class StudentsController(IStudentService studentService) : ControllerBase
 {
     [HttpGet]

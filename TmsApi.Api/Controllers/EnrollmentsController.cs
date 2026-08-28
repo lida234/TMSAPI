@@ -18,52 +18,52 @@ public class EnrollmentsController(
     : ControllerBase
 {
     [HttpPost]
-    public async Task<IActionResult> Enroll(
-        EnrollStudentCommand command,
-        CancellationToken ct)
+public async Task<IActionResult> Enroll(
+    EnrollStudentCommand command,
+    CancellationToken ct)
+{
+    var result = await mediator.Send(command, ct);
+
+    if (result.IsSuccess)
     {
-        var result =
-            await mediator.Send(command, ct);
+        var created = result.Value;
 
-        return result.Match<IActionResult>
-        (
-            onSuccess: created =>
-                CreatedAtAction(
-                    nameof(GetSchedule),
-                    new
-                    {
-                        studentId =
-                            created.StudentId
-                    },
-                    created),
+        await hubContext.Clients.All.ReceiveEnrollmentStatusUpdated(
+            created.EnrollmentId.ToString(),
+            "Pending");
 
-            onFailure: error =>
+        return CreatedAtAction(
+            nameof(GetSchedule),
+            new
             {
-                var status =
-                    error.Code switch
-                    {
-                        "course_not_found" =>
-                            StatusCodes.Status404NotFound,
-
-                        "course_full" =>
-                            StatusCodes.Status409Conflict,
-
-                        "already_enrolled" =>
-                            StatusCodes.Status409Conflict,
-
-                        _ =>
-                            StatusCodes.Status400BadRequest
-                    };
-
-                return Problem(
-                    statusCode: status,
-                    title: "Enrollment rejected",
-                    detail: error.Message,
-                    type:
-                    $"https://tms.local/errors/{error.Code}");
-            }
-        );
+                studentId = created.StudentId
+            },
+            created);
     }
+
+    var error = result.Error;
+
+    var status = error.Code switch
+    {
+        "course_not_found" =>
+            StatusCodes.Status404NotFound,
+
+        "course_full" =>
+            StatusCodes.Status409Conflict,
+
+        "already_enrolled" =>
+            StatusCodes.Status409Conflict,
+
+        _ =>
+            StatusCodes.Status400BadRequest
+    };
+
+    return Problem(
+        statusCode: status,
+        title: "Enrollment rejected",
+        detail: error.Message,
+        type: $"https://tms.local/errors/{error.Code}");
+}
 
 
     [HttpGet("{studentId}/schedule")]
@@ -83,38 +83,38 @@ public class EnrollmentsController(
 
 
     [HttpGet]
-public async Task<IActionResult> GetEnrollments(
+    public async Task<IActionResult> GetEnrollments(
     CancellationToken ct)
-{
-    var enrollments = await mediator.Send(
-        new GetEnrollmentsQuery(),
-        ct);
-
-    return Ok(enrollments);
-}
-
-[HttpPost("{id:int}/approve")]
-public async Task<IActionResult> Approve(
-    int id,
-    CancellationToken ct)
-{
-    var approved = await enrollmentService.ApproveAsync(id, ct);
-
-    if (!approved)
     {
-        return NotFound(new ProblemDetails
-        {
-            Title = "Enrollment not found",
-            Detail = $"Enrollment with id '{id}' was not found.",
-            Status = StatusCodes.Status404NotFound
-        });
+        var enrollments = await mediator.Send(
+            new GetEnrollmentsQuery(),
+            ct);
+
+        return Ok(enrollments);
     }
 
-    await hubContext.Clients.All
-        .ReceiveEnrollmentStatusUpdated(
-            id.ToString(),
-            "Approved");
+    [HttpPost("{id:int}/approve")]
+    public async Task<IActionResult> Approve(
+        int id,
+        CancellationToken ct)
+    {
+        var approved = await enrollmentService.ApproveAsync(id, ct);
 
-    return NoContent();
-}
+        if (!approved)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Enrollment not found",
+                Detail = $"Enrollment with id '{id}' was not found.",
+                Status = StatusCodes.Status404NotFound
+            });
+        }
+
+        await hubContext.Clients.All
+            .ReceiveEnrollmentStatusUpdated(
+                id.ToString(),
+                "Approved");
+
+        return NoContent();
+    }
 }
