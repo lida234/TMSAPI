@@ -17,6 +17,9 @@ public class Course
     // Maximum number of students allowed
     public int MaxCapacity { get; set; }
 
+    public string? InstructorId { get; set; }
+
+
     // Navigation property
     // One course can have many enrollments
     public ICollection<Enrollment> Enrollments { get; set; }

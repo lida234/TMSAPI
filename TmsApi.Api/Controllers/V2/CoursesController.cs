@@ -2,13 +2,16 @@ using Asp.Versioning;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 
 using TmsApi.Application.Courses.Queries;
 using TmsApi.Application.Dtos;
 using TmsApi.Application.Interfaces;
+using TmsApi.Infrastructure.Persistence;
 
 namespace TmsApi.Api.Controllers.V2;
 
+//[Authorize(Roles = "Instructor,Admin")]
 [ApiController]
 [Route("api/v{version:apiVersion}/courses")]
 [ApiVersion("2.0")]
@@ -20,11 +23,11 @@ namespace TmsApi.Api.Controllers.V2;
 public class CoursesController(
     ICourseService courseService,
     LinkGenerator linkGenerator,
-    IMediator mediator)
+    IMediator mediator,
+    TmsDbContext dbContext,
+    IAuthorizationService authorizationService)
     : ControllerBase
 {
-   
-
     [HttpGet("{id:int}", Name = nameof(GetCourseByIdV2))]
     [ProducesResponseType(
         typeof(CourseDetailDto),
@@ -106,9 +109,6 @@ public class CoursesController(
         return Ok(detailDto);
     }
 
-
-    
-
     [HttpGet]
     [ProducesResponseType(
         typeof(PagedResponse<CourseResponseDto>),
@@ -129,10 +129,8 @@ public class CoursesController(
         return Ok(result);
     }
 
-
-    
-
     [HttpPost]
+    [Authorize(Roles = "Admin")]
     [ProducesResponseType(
         typeof(CourseResponseDto),
         StatusCodes.Status201Created)]
@@ -180,8 +178,46 @@ public class CoursesController(
             result);
     }
 
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "Admin,Instructor")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(
+        typeof(ProblemDetails),
+        StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [EndpointSummary("Update a course")]
+    [EndpointDescription(
+        "Updates a course's title. Only the owning instructor " +
+        "or an admin may edit a course.")]
+    public async Task<IActionResult> UpdateCourse(
+        int id,
+        [FromBody] UpdateCourseDto dto,
+        CancellationToken ct)
+    {
+        var course = await dbContext.Courses.FindAsync(
+            new object?[] { id },
+            ct);
 
-   
+        if (course is null)
+        {
+            return NotFound();
+        }
+
+        var authResult = await authorizationService.AuthorizeAsync(
+            User,
+            course,
+            "CanEditCourse");
+
+        if (!authResult.Succeeded)
+        {
+            return Forbid();
+        }
+
+        course.Title = dto.Title;
+        await dbContext.SaveChangesAsync(ct);
+
+        return NoContent();
+    }
 
     [HttpGet("search")]
     [EnableRateLimiting("search")]
@@ -203,4 +239,3 @@ public class CoursesController(
         return Ok(results);
     }
 }
-

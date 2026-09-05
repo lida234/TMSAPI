@@ -9,17 +9,20 @@ using Microsoft.AspNetCore.RateLimiting;
 using TmsApi.Api.RateLimiting;
 using TmsApi.Api.Hubs;
 using Microsoft.AspNetCore.Antiforgery;
-
+using TmsApi.Api;
 using Microsoft.AspNetCore.Identity;
 using TmsApi.Infrastructure.Identity;
+
+using TmsApi.Api.Authorization;
+using Microsoft.AspNetCore.Authorization;
 
 
 using TmsApi.Application.Transcripts;
 using TmsApi.Infrastructure.Transcripts;
 
-using System.Text; 
-using Microsoft.AspNetCore.Authentication.JwtBearer; 
-using Microsoft.IdentityModel.Tokens; 
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 
 
@@ -56,8 +59,22 @@ builder.Services.AddHybridCache(options =>
 });
 
 
+//rate limiter service
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("AuthLimiter", opt =>
+    {
+        opt.PermitLimit = 5;
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.QueueLimit = 0;
+    });
+});
 
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("CanEditCourse", policy =>
+        policy.Requirements.Add(new CourseInstructorRequirement()));
 
+builder.Services.AddSingleton<IAuthorizationHandler, CourseInstructorHandler>();
 
 // Register TokenService
 builder.Services.AddScoped<TokenService>();
@@ -344,13 +361,27 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+// admin identity seeder
+using (var scope = app.Services.CreateScope())
+{
+    var userManager =
+        scope.ServiceProvider
+            .GetRequiredService<UserManager<TmsUser>>();
 
+    var roleManager =
+        scope.ServiceProvider
+            .GetRequiredService<RoleManager<IdentityRole>>();
+
+    await IdentitySeeder.SeedAsync(
+        userManager,
+        roleManager);
+}
 
 app.UseStatusCodePages(); // Converts 4xx/5xx responses into standard ProblemDetails payloads
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
-{
+// if (app.Environment.IsDevelopment())
+// {
     app.MapOpenApi();
     app.MapScalarApiReference(options =>
     {
@@ -362,7 +393,7 @@ if (app.Environment.IsDevelopment())
     });
 
 
-}
+// }
 
 app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<V1DeprecationMiddleware>();
@@ -372,8 +403,9 @@ app.UseHttpsRedirection();
 app.UseRouting();
 app.UseRateLimiter();
 
+
 app.UseAuthentication();
-app.UseCors("AllowAngular");
+//app.UseCors("AllowAngular");
 
 app.UseAuthorization();
 
@@ -400,7 +432,27 @@ app.Use(async (context, next) =>
 
     await next(context);
 });
+//Adding security headers to responses 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.Append(
+        "X-Content-Type-Options",
+        "nosniff");
 
+    context.Response.Headers.Append(
+        "X-Frame-Options",
+        "DENY");
+
+    context.Response.Headers.Append(
+        "Referrer-Policy",
+        "strict-origin-when-cross-origin");
+
+    // context.Response.Headers.Append(
+    //     "Content-Security-Policy",
+    //     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';");
+
+    await next();
+});
 app.UseCors("TmsClient");
 app.UseStatusCodePages();
 app.MapControllers();

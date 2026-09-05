@@ -5,11 +5,16 @@ using TmsApi.Infrastructure.Services;
 using TmsApi.Infrastructure.Persistence;
 using TmsApi.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Asp.Versioning;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace TmsApi.Api.Controllers;
 
+
+[EnableRateLimiting("AuthLimiter")]
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/v{version:apiVersion}/[controller]")]
+[ApiVersion("2.0")]
 public class AuthController : ControllerBase
 {
     private readonly UserManager<TmsUser> _userManager;
@@ -41,6 +46,15 @@ TokenService tokenService)
     public async Task<IActionResult> Register(
         [FromBody] RegisterRequest request)
     {
+        var allowedRoles = new[] { "Student", "Instructor" };
+
+        if (!allowedRoles.Contains(request.Role))
+        {
+            return BadRequest(new
+            {
+                detail = "Invalid role. You can only register as Student or Instructor."
+            });
+        }
         var existingUser =
             await _userManager.FindByEmailAsync(request.Email);
 
